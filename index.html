@@ -193,13 +193,18 @@ function showLoading() {
 }
 
 // ── ALA API ──────────────────────────────────────────────────────────────────
+// ALA's cl1048 layer uses slightly different names for some regions
+const ALA_NAME_MAP = {
+  'North Coast': 'NSW North Coast',
+  'NSW South Western Slopes': 'NSW South Western Slopes',
+  'Riverina (Central NSW)': 'Riverina',
+};
+
 async function fetchALAPlants(regionName, color) {
-  // Use the biocache occurrences API with correct field names
-  // ibra_merged is the correct facet field for IBRA regions in ALA biocache
-  const enc = encodeURIComponent(regionName);
+  const alaName = ALA_NAME_MAP[regionName] || regionName;
+  const enc = encodeURIComponent(alaName);
   const url = `https://biocache.ala.org.au/ws/occurrences/search` +
-    `?q=ibra_merged:%22${enc}%22` +
-    `&fq=stateProvince:%22New+South+Wales%22` +
+    `?q=cl1048:%22${enc}%22` +
     `&fq=kingdom:Plantae` +
     `&fq=taxonRank:species` +
     `&fq=establishment_means:native` +
@@ -221,11 +226,10 @@ async function fetchALAPlants(regionName, color) {
 }
 
 async function tryFallbackSearch(regionName, color, originalErr) {
-  // Fallback to a simpler query without the ibra_merged filter
-  const enc = encodeURIComponent(regionName);
+  const alaName = ALA_NAME_MAP[regionName] || regionName;
+  const enc = encodeURIComponent(alaName);
   const url = `https://biocache.ala.org.au/ws/occurrences/search` +
-    `?q=text:%22${enc}%22` +
-    `&fq=stateProvince:%22New+South+Wales%22` +
+    `?q=cl1048:%22${enc}%22` +
     `&fq=kingdom:Plantae` +
     `&fq=taxonRank:species` +
     `&pageSize=30` +
@@ -251,7 +255,7 @@ function showError(regionName, errMsg) {
       <strong>Could not reach Atlas of Living Australia.</strong><br>
       This is usually a CORS or network issue when running from a local file.
       Hosting this file on a web server (or GitHub Pages) will fix it.<br><br>
-      <a href="https://biocache.ala.org.au/occurrences/search?q=ibra_merged:%22${enc}%22&fq=kingdom:Plantae&fq=establishment_means:native" target="_blank">
+      <a href="https://biocache.ala.org.au/occurrences/search?q=cl1048:%22${enc}%22&fq=kingdom:Plantae&fq=establishment_means:native" target="_blank">
         View ${regionName} plants directly on ALA &#8599;
       </a>
     </div>`;
@@ -296,7 +300,7 @@ function renderPlants(data, regionName, color) {
         <h3>No results returned</h3>
         <p>ALA returned no species for this region. The bioregion filter may not match ALA's data. Try the link below.</p>
       </div>
-      <a class="ala-link" href="https://biocache.ala.org.au/occurrences/search?q=ibra_merged:%22${encodeURIComponent(regionName)}%22&fq=kingdom:Plantae" target="_blank">
+      <a class="ala-link" href="https://biocache.ala.org.au/occurrences/search?q=cl1048:%22${encodeURIComponent(regionName)}%22&fq=kingdom:Plantae" target="_blank">
         Search ALA directly for ${regionName} &#8599;
       </a>`;
     return;
@@ -330,7 +334,7 @@ function renderPlants(data, regionName, color) {
       </div>`;
   });
 
-  const alaSearch = `https://biocache.ala.org.au/occurrences/search?q=ibra_merged:%22${encodeURIComponent(regionName)}%22&fq=kingdom:Plantae&fq=establishment_means:native`;
+  const alaSearch = `https://biocache.ala.org.au/occurrences/search?q=cl1048:%22${encodeURIComponent(regionName)}%22&fq=kingdom:Plantae&fq=establishment_means:native`;
   html += `<a class="ala-link" href="${alaSearch}" target="_blank">View all ${total.toLocaleString()} records on Atlas of Living Australia &#8599;</a>`;
 
   content.innerHTML = html;
