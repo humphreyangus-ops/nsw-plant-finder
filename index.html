@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NSW Native Plant Finder</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f2eb; color: #2c2c2a; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  header { background: #1a3a28; color: #c8f0d0; padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-shrink: 0; border-bottom: 2px solid #0f2518; flex-wrap: wrap; }
+  header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+  header p { font-size: 11px; color: #88c8a0; margin-top: 2px; }
+  .search-bar { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .search-bar input { padding: 6px 14px; border-radius: 20px; border: 1px solid #2a6040; background: #0f2518; color: #c8f0d0; font-size: 13px; width: 180px; outline: none; }
+  .search-bar input::placeholder { color: #5a9070; }
+  .search-bar input:focus { border-color: #5aaa80; }
+  .search-bar button { padding: 6px 14px; border-radius: 20px; border: 1px solid #2a6040; background: #2a7a50; color: white; font-size: 12px; cursor: pointer; font-weight: 500; transition: background 0.15s; }
+  .search-bar button:hover { background: #3a9a68; }
+  .btn-locate { background: transparent !important; color: #88c8a0 !important; }
+  .btn-locate:hover { background: #1a4a30 !important; }
+  .main { display: flex; flex: 1; overflow: hidden; min-height: 0; }
+  #map { flex: 1; min-width: 0; z-index: 1; }
+  .sidebar { width: 360px; min-width: 360px; max-width: 360px; background: white; border-left: 1px solid #e0ddd8; display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0; z-index: 2; }
+  .sidebar-header { padding: 14px 18px 10px; border-bottom: 1px solid #e8e5e0; background: #fafaf8; flex-shrink: 0; }
+  .sidebar-header h2 { font-size: 15px; font-weight: 600; color: #1a3a28; }
+  .sidebar-header .meta { font-size: 11px; color: #888780; margin-top: 2px; }
+  .region-badge { display: inline-block; margin-top: 7px; padding: 3px 9px; border-radius: 10px; font-size: 10px; font-weight: 600; color: white; text-transform: uppercase; letter-spacing: 0.06em; }
+  .region-desc { font-size: 11px; color: #5f5e5a; margin-top: 6px; line-height: 1.5; font-style: italic; }
+  .sidebar-content { flex: 1; overflow-y: auto; }
+  .loading { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; gap: 12px; color: #888780; }
+  .spinner { width: 28px; height: 28px; border: 3px solid #e8e5e0; border-top-color: #2a7a50; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .empty-state { padding: 36px 24px; text-align: center; color: #888780; }
+  .empty-state svg { opacity: 0.3; margin-bottom: 10px; }
+  .empty-state h3 { font-size: 13px; font-weight: 600; color: #5f5e5a; margin-bottom: 5px; }
+  .empty-state p { font-size: 12px; line-height: 1.6; }
+  .section-label { padding: 8px 18px 6px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #888780; background: #fafaf8; border-bottom: 0.5px solid #e8e5e0; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+  .section-label span { font-size: 10px; font-weight: 400; color: #b4b2a9; text-transform: none; letter-spacing: 0; }
+  .plant-item { padding: 10px 18px; border-bottom: 0.5px solid #f0ede8; cursor: pointer; transition: background 0.1s; display: flex; gap: 10px; align-items: flex-start; }
+  .plant-item:hover { background: #f5f2ee; }
+  .plant-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 3px; border: 1.5px solid rgba(0,0,0,0.12); }
+  .plant-info { flex: 1; min-width: 0; }
+  .plant-name { font-size: 13px; font-weight: 600; color: #2c2c2a; line-height: 1.3; }
+  .plant-sci { font-size: 11px; font-style: italic; color: #888780; margin-top: 1px; }
+  .plant-tags { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+  .tag { font-size: 9px; padding: 2px 6px; border-radius: 8px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .tag-native { background: #e8f5e2; color: #2d6a17; }
+  .tag-threatened { background: #fdf0e8; color: #8a3010; }
+  .tag-common { background: #f0f0f8; color: #3a3a7a; }
+  .occurrence-bar { height: 2px; background: #e8e5e0; border-radius: 2px; margin-top: 5px; }
+  .occurrence-fill { height: 100%; border-radius: 2px; transition: width 0.4s ease; }
+  .plant-count { font-size: 10px; color: #b4b2a9; text-align: right; flex-shrink: 0; margin-top: 1px; white-space: nowrap; }
+  .ala-link { display: flex; align-items: center; gap: 6px; padding: 10px 18px; font-size: 12px; color: #2a7a50; text-decoration: none; border-top: 1px solid #e8e5e0; background: #f5faf7; font-weight: 500; }
+  .ala-link:hover { background: #e8f5ee; }
+  .footer-bar { padding: 7px 18px; background: #fafaf8; border-top: 1px solid #e8e5e0; font-size: 10px; color: #b4b2a9; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+  .footer-bar a { color: #2a7a50; text-decoration: none; }
+  .error-msg { margin: 14px; padding: 14px 16px; background: #fdf5f2; border-radius: 8px; font-size: 12px; color: #7a3010; border: 0.5px solid #f0c8b0; line-height: 1.6; }
+  .error-msg a { color: #2a7a50; }
+  .leaflet-tooltip { background: #1a3a28 !important; color: #c8f0d0 !important; border: none !important; border-radius: 6px !important; font-size: 12px !important; font-weight: 500 !important; padding: 5px 10px !important; box-shadow: 0 2px 8px rgba(0,0,0,0.25) !important; }
+  .leaflet-tooltip::before { border-top-color: #1a3a28 !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>NSW Native Plant Finder</h1>
+    <p>Click a bioregion to discover what to plant — powered by Atlas of Living Australia</p>
+  </div>
+  <div class="search-bar">
+    <button class="btn-locate" onclick="locateUser()">&#9678; My location</button>
+    <input type="text" id="postcodeInput" placeholder="Postcode e.g. 2000" maxlength="4" onkeydown="if(event.key==='Enter')searchPostcode()"/>
+    <button onclick="searchPostcode()">Search</button>
+  </div>
+</header>
+
+<div class="main">
+  <div id="map"></div>
+  <div class="sidebar">
+    <div class="sidebar-header" id="sidebarHeader">
+      <h2>NSW Bioregion Explorer</h2>
+      <div class="meta">19 IBRA7 bioregions across New South Wales</div>
+    </div>
+    <div class="sidebar-content" id="sidebarContent">
+      <div class="empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#2a7a50" stroke-width="1.5"><path d="M12 2C8 2 4 6 4 10c0 6 8 12 8 12s8-6 8-12c0-4-4-8-8-8z"/><circle cx="12" cy="10" r="3"/></svg>
+        <h3>Select a bioregion</h3>
+        <p>Click any coloured region on the map to load native plant species from the Atlas of Living Australia.</p>
+        <p style="margin-top:8px">Or use the location button or enter a postcode to find your region automatically.</p>
+      </div>
+    </div>
+    <div class="footer-bar">
+      <span>Data: <a href="https://www.ala.org.au" target="_blank">Atlas of Living Australia</a> &amp; IBRA7</span>
+      <span id="recordCount"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Bioregion GeoJSON ──────────────────────────────────────────────────────────
+const BIOREGIONS = {"type":"FeatureCollection","features":[{"type":"Feature","properties":{"REG_NAME":"North Coast","REG_CODE":"NNC","color":"#1a5c38","description":"Subtropical rainforests, wet sclerophyll forests, coastal heaths"},"geometry":{"type":"Polygon","coordinates":[[[152.0,-28.2],[153.6,-28.2],[153.6,-30.5],[152.8,-31.2],[152.0,-31.8],[151.5,-31.0],[151.0,-30.0],[151.5,-29.0],[152.0,-28.2]]]}},{"type":"Feature","properties":{"REG_NAME":"New England Tablelands","REG_CODE":"NET","color":"#42308a","description":"High granite plateaus, cool temperate forests, moorlands"},"geometry":{"type":"Polygon","coordinates":[[[150.5,-28.5],[152.0,-28.2],[151.5,-29.0],[151.0,-30.0],[150.0,-30.5],[149.5,-30.0],[149.5,-29.0],[150.0,-28.8],[150.5,-28.5]]]}},{"type":"Feature","properties":{"REG_NAME":"Nandewar","REG_CODE":"NAN","color":"#5a6a20","description":"Volcanic ranges, dry sclerophyll woodlands, gorges"},"geometry":{"type":"Polygon","coordinates":[[[149.5,-29.0],[150.5,-28.5],[150.0,-28.8],[149.5,-29.0],[148.8,-29.5],[148.5,-29.0],[149.0,-28.8],[149.5,-29.0]]]}},{"type":"Feature","properties":{"REG_NAME":"Brigalow Belt South","REG_CODE":"BBS","color":"#7a4a08","description":"Brigalow scrub, grassy woodlands, semi-arid plains"},"geometry":{"type":"Polygon","coordinates":[[[147.5,-28.0],[150.0,-28.0],[149.5,-29.0],[149.0,-28.8],[148.5,-29.0],[148.0,-29.5],[147.5,-29.5],[147.0,-29.0],[147.5,-28.0]]]}},{"type":"Feature","properties":{"REG_NAME":"Darling Riverine Plains","REG_CODE":"DRP","color":"#8a5218","description":"Floodplains, black box woodlands, river red gum forests"},"geometry":{"type":"Polygon","coordinates":[[[143.5,-29.5],[147.0,-29.0],[147.5,-29.5],[148.0,-29.5],[147.5,-31.5],[146.0,-32.0],[144.5,-31.5],[143.5,-31.0],[143.5,-29.5]]]}},{"type":"Feature","properties":{"REG_NAME":"Mulga Lands","REG_CODE":"ML","color":"#6a3808","description":"Mulga scrublands, arid shrublands, sand plains"},"geometry":{"type":"Polygon","coordinates":[[[143.0,-28.0],[147.5,-28.0],[147.0,-29.0],[143.5,-29.5],[143.0,-29.0],[143.0,-28.0]]]}},{"type":"Feature","properties":{"REG_NAME":"Channel Country","REG_CODE":"CHC","color":"#9a5c18","description":"Braided river channels, Mitchell grass downs, gibber plains"},"geometry":{"type":"Polygon","coordinates":[[[141.0,-28.0],[143.0,-28.0],[143.0,-29.0],[141.0,-29.0],[141.0,-28.0]]]}},{"type":"Feature","properties":{"REG_NAME":"Simpson Strzelecki Dunefields","REG_CODE":"SSD","color":"#c07830","description":"Sand dunes, sparse chenopod shrublands, desert landscapes"},"geometry":{"type":"Polygon","coordinates":[[[141.0,-29.0],[143.5,-29.5],[143.5,-31.0],[141.0,-31.0],[141.0,-29.0]]]}},{"type":"Feature","properties":{"REG_NAME":"Cobar Peneplain","REG_CODE":"CP","color":"#b05010","description":"Flat ironbark woodlands, mulga, western slopes scrubs"},"geometry":{"type":"Polygon","coordinates":[[[144.5,-31.5],[147.5,-31.5],[148.0,-29.5],[148.5,-29.0],[149.0,-28.8],[148.8,-29.5],[148.0,-30.5],[147.0,-31.5],[146.0,-32.0],[144.5,-31.5]]]}},{"type":"Feature","properties":{"REG_NAME":"Riverina","REG_CODE":"RIV","color":"#4a7818","description":"Grassy woodlands, river red gum, semi-arid plains"},"geometry":{"type":"Polygon","coordinates":[[[141.0,-34.5],[146.0,-33.5],[146.0,-32.0],[144.5,-31.5],[143.5,-31.0],[141.0,-31.0],[141.0,-34.5]]]}},{"type":"Feature","properties":{"REG_NAME":"Murray Darling Depression","REG_CODE":"MDD","color":"#386018","description":"Mallee shrublands, saline lakes, loamy plains"},"geometry":{"type":"Polygon","coordinates":[[[141.0,-35.5],[144.0,-35.5],[146.0,-35.0],[146.0,-33.5],[141.0,-34.5],[141.0,-35.5]]]}},{"type":"Feature","properties":{"REG_NAME":"NSW South Western Slopes","REG_CODE":"SWS","color":"#6a8828","description":"Box-ironbark woodlands, grassy slopes, granite outcrops"},"geometry":{"type":"Polygon","coordinates":[[[146.0,-33.5],[149.5,-33.0],[150.0,-34.0],[149.5,-35.0],[148.0,-36.0],[147.0,-36.5],[146.0,-35.5],[146.0,-33.5]]]}},{"type":"Feature","properties":{"REG_NAME":"South Eastern Highlands","REG_CODE":"SEH","color":"#284888","description":"Montane forests, subalpine woodlands, granite tors"},"geometry":{"type":"Polygon","coordinates":[[[148.0,-36.0],[149.5,-35.0],[150.0,-34.0],[149.8,-33.5],[149.0,-33.0],[148.5,-33.5],[148.0,-34.0],[147.5,-35.5],[148.0,-36.0]]]}},{"type":"Feature","properties":{"REG_NAME":"Australian Alps","REG_CODE":"AA","color":"#0c2840","description":"Alpine meadows, snow gum woodlands, subalpine bogs"},"geometry":{"type":"Polygon","coordinates":[[[148.0,-36.0],[148.5,-35.8],[149.5,-36.2],[149.8,-36.8],[148.5,-37.2],[148.0,-36.8],[148.0,-36.0]]]}},{"type":"Feature","properties":{"REG_NAME":"South East Corner","REG_CODE":"SEC","color":"#1a4a30","description":"Coastal heaths, wet sclerophyll, estuaries, dune systems"},"geometry":{"type":"Polygon","coordinates":[[[149.8,-36.8],[150.5,-36.5],[150.8,-37.0],[150.5,-37.5],[149.8,-37.5],[149.8,-36.8]]]}},{"type":"Feature","properties":{"REG_NAME":"Sydney Basin","REG_CODE":"SB","color":"#5c3a10","description":"Sandstone heaths, dry sclerophyll, coastal lagoons"},"geometry":{"type":"Polygon","coordinates":[[[150.0,-33.5],[151.5,-33.5],[152.0,-33.8],[152.0,-34.8],[151.5,-35.5],[150.5,-35.5],[150.0,-35.0],[149.5,-34.5],[150.0,-33.5]]]}},{"type":"Feature","properties":{"REG_NAME":"Southern Tablelands","REG_CODE":"ST","color":"#383060","description":"Temperate grasslands, dry forests, volcanic plains"},"geometry":{"type":"Polygon","coordinates":[[[149.0,-34.0],[150.0,-34.0],[149.5,-35.0],[149.0,-35.5],[148.5,-35.5],[148.0,-35.0],[148.5,-33.5],[149.0,-34.0]]]}},{"type":"Feature","properties":{"REG_NAME":"Liverpool Plains","REG_CODE":"LVP","color":"#705020","description":"Rich black soil plains, box woodlands, cereal croplands"},"geometry":{"type":"Polygon","coordinates":[[[149.5,-30.0],[151.0,-30.0],[151.5,-31.0],[151.0,-31.5],[150.0,-31.5],[149.5,-31.0],[149.5,-30.5],[149.5,-30.0]]]}},{"type":"Feature","properties":{"REG_NAME":"Riverina (Central NSW)","REG_CODE":"RIV2","color":"#587028","description":"Agricultural plains, pine plantations, wetlands"},"geometry":{"type":"Polygon","coordinates":[[[146.0,-32.0],[148.0,-31.5],[149.5,-31.0],[150.0,-31.5],[149.5,-33.0],[148.5,-33.5],[148.0,-34.0],[147.5,-33.5],[146.0,-33.5],[146.0,-32.0]]]}}]};
+
+// ── Comprehensive NSW postcode → [lat, lng] ──────────────────────────────────
+const POSTCODES = {"2000":[-33.8688,151.2093],"2001":[-33.8688,151.2093],"2010":[-33.8865,151.2094],"2015":[-33.9,151.19],"2020":[-33.9344,151.1569],"2021":[-33.8917,151.2333],"2025":[-33.8833,151.25],"2026":[-33.87,151.27],"2030":[-33.9167,151.2667],"2031":[-33.9,151.2333],"2032":[-33.9167,151.2333],"2033":[-33.9167,151.2],"2034":[-33.9333,151.25],"2035":[-33.95,151.2167],"2036":[-33.95,151.2333],"2040":[-33.8833,151.15],"2041":[-33.8667,151.1667],"2042":[-33.9,151.1667],"2043":[-33.9167,151.1667],"2044":[-33.9167,151.1667],"2045":[-33.8667,151.1333],"2046":[-33.85,151.1167],"2048":[-33.8833,151.1833],"2049":[-33.8667,151.1833],"2050":[-33.8897,151.1869],"2060":[-33.836,151.2118],"2061":[-33.85,151.2167],"2062":[-33.8167,151.2],"2063":[-33.8167,151.1833],"2064":[-33.8,151.2],"2065":[-33.8197,151.1938],"2066":[-33.8167,151.1667],"2067":[-33.8167,151.15],"2068":[-33.7833,151.2167],"2069":[-33.7833,151.2],"2070":[-33.7667,151.1833],"2071":[-33.7667,151.2],"2072":[-33.75,151.2],"2073":[-33.75,151.2167],"2074":[-33.75,151.2],"2075":[-33.7333,151.2167],"2076":[-33.7167,151.2],"2077":[-33.6833,151.2],"2079":[-33.6667,151.1667],"2080":[-33.65,151.1333],"2081":[-33.6167,151.1],"2082":[-33.5833,151.0667],"2083":[-33.5667,151.1333],"2085":[-33.8,151.25],"2086":[-33.7667,151.25],"2087":[-33.7833,151.2667],"2088":[-33.8167,151.25],"2089":[-33.8333,151.2333],"2090":[-33.8333,151.2667],"2092":[-33.7667,151.2833],"2093":[-33.7833,151.2833],"2094":[-33.8,151.2833],"2095":[-33.8,151.3],"2096":[-33.7833,151.3],"2097":[-33.75,151.3],"2099":[-33.7333,151.3],"2100":[-33.7969,151.2854],"2101":[-33.75,151.2833],"2102":[-33.75,151.2667],"2103":[-33.7333,151.2833],"2104":[-33.7167,151.2833],"2105":[-33.6833,151.2833],"2106":[-33.6667,151.3],"2107":[-33.65,151.3],"2108":[-33.65,151.2833],"2110":[-33.8333,151.1],"2111":[-33.8167,151.1167],"2112":[-33.8,151.1333],"2113":[-33.8,151.1167],"2114":[-33.8167,151.1],"2115":[-33.8,151.0833],"2116":[-33.8167,151.0667],"2117":[-33.8,151.0667],"2118":[-33.7833,151.0667],"2119":[-33.7667,151.0833],"2120":[-33.75,151.0833],"2121":[-33.7833,151.1],"2122":[-33.8,151.1],"2125":[-33.7333,151.0833],"2126":[-33.7167,151.1],"2127":[-33.7833,151.2],"2128":[-33.8333,151.1333],"2130":[-33.9,151.1333],"2131":[-33.8833,151.1167],"2132":[-33.8667,151.1],"2133":[-33.8833,151.1],"2134":[-33.8833,151.0833],"2135":[-33.8667,151.0833],"2136":[-33.8667,151.0667],"2137":[-33.85,151.1],"2138":[-33.8333,151.1],"2140":[-33.8333,151.0333],"2141":[-33.8333,151.0167],"2142":[-33.8167,151.0167],"2143":[-33.85,151.0167],"2144":[-33.8667,151.0167],"2145":[-33.8,150.9833],"2146":[-33.8167,150.95],"2147":[-33.7833,150.9167],"2148":[-33.7667,150.9167],"2150":[-33.8148,151.0022],"2151":[-33.8,151.0167],"2152":[-33.7667,150.9833],"2153":[-33.75,150.9667],"2154":[-33.7333,150.9833],"2155":[-33.7167,150.9667],"2156":[-33.6833,150.9667],"2157":[-33.65,151.0167],"2158":[-33.6667,151.0167],"2159":[-33.65,151.05],"2160":[-33.8667,151.0333],"2161":[-33.85,151.0333],"2162":[-33.8667,151.05],"2163":[-33.8833,151.05],"2164":[-33.8667,150.9833],"2165":[-33.8833,150.9833],"2166":[-33.9,150.9833],"2167":[-33.9167,150.9833],"2168":[-33.9167,150.9667],"2170":[-33.9281,150.927],"2171":[-33.9333,150.9],"2172":[-33.9667,151.0],"2173":[-33.9833,151.0],"2174":[-33.8833,150.95],"2175":[-33.8667,150.9333],"2176":[-33.8833,150.9167],"2177":[-33.9,150.9],"2178":[-33.85,150.8833],"2179":[-33.9333,150.8833],"2190":[-33.9167,151.1],"2191":[-33.9167,151.0833],"2192":[-33.9167,151.1167],"2193":[-33.9,151.1167],"2194":[-33.9167,151.1333],"2195":[-33.9333,151.1167],"2196":[-33.9333,151.1],"2197":[-33.95,151.0833],"2198":[-33.95,151.0667],"2199":[-33.95,151.1],"2200":[-33.917,151.1333],"2203":[-33.9,151.15],"2204":[-33.9167,151.15],"2205":[-33.95,151.1333],"2206":[-33.9167,151.1667],"2207":[-33.95,151.15],"2208":[-33.9333,151.1333],"2209":[-33.9667,151.1333],"2210":[-33.9833,151.1],"2211":[-33.9667,151.0667],"2212":[-33.9667,151.05],"2213":[-33.9667,150.9833],"2214":[-33.9833,151.05],"2216":[-33.95,151.1667],"2217":[-33.9667,151.1667],"2218":[-33.9833,151.15],"2219":[-34.0,151.15],"2220":[-34.0167,151.1167],"2221":[-34.0333,151.1167],"2222":[-34.0333,151.1],"2223":[-34.0333,151.1333],"2224":[-34.05,151.1333],"2225":[-34.0667,151.1167],"2226":[-34.0667,151.0833],"2227":[-34.0833,151.0667],"2228":[-34.0833,151.05],"2229":[-34.0,151.0833],"2230":[-34.0333,151.0667],"2231":[-34.0,151.1],"2232":[-34.0167,151.0833],"2233":[-34.0333,151.05],"2234":[-34.0,150.9667],"2250":[-33.42,151.34],"2251":[-33.45,151.4],"2256":[-33.5,151.3167],"2257":[-33.5167,151.35],"2258":[-33.3833,151.45],"2259":[-33.3,151.3833],"2260":[-33.3667,151.4333],"2261":[-33.4167,151.4667],"2262":[-33.3333,151.5333],"2263":[-33.2833,151.55],"2264":[-33.1667,151.5333],"2265":[-33.15,151.5167],"2280":[-33.0833,151.6333],"2281":[-33.05,151.65],"2282":[-32.9833,151.6167],"2283":[-33.0333,151.55],"2284":[-32.9667,151.6],"2285":[-32.9333,151.6333],"2286":[-32.9167,151.6167],"2287":[-32.9,151.65],"2289":[-32.9333,151.7],"2290":[-32.95,151.6833],"2291":[-32.9167,151.7],"2292":[-32.9,151.7167],"2293":[-32.9,151.7333],"2295":[-32.9667,151.7167],"2296":[-32.9333,151.7167],"2297":[-32.9167,151.75],"2298":[-32.9,151.7],"2299":[-32.95,151.7333],"2300":[-32.9283,151.7817],"2302":[-32.9,151.7667],"2303":[-32.9333,151.7667],"2304":[-32.95,151.75],"2305":[-32.9667,151.7333],"2306":[-32.9833,151.7333],"2307":[-32.9,151.7833],"2308":[-32.9167,151.8],"2315":[-32.7167,152.1667],"2316":[-32.7,152.15],"2317":[-32.75,152.15],"2318":[-32.8167,151.9333],"2319":[-32.8,151.9167],"2320":[-32.7333,151.55],"2321":[-32.7667,151.6167],"2322":[-32.7,151.6333],"2323":[-32.7333,151.6667],"2324":[-32.85,151.5167],"2325":[-32.5833,151.1667],"2326":[-32.8167,151.4333],"2327":[-32.8167,151.5333],"2328":[-32.3333,150.9333],"2329":[-32.1167,150.6833],"2330":[-32.55,151.15],"2333":[-32.2167,150.5667],"2334":[-32.6167,151.1167],"2335":[-32.55,151.2167],"2336":[-31.9667,150.85],"2337":[-31.7,150.7833],"2338":[-31.5167,150.8667],"2339":[-31.4667,150.6833],"2340":[-31.0833,150.9167],"2341":[-31.5,151.0667],"2342":[-31.1333,150.5667],"2343":[-31.5167,151.15],"2344":[-31.3833,150.6167],"2345":[-30.95,150.8],"2346":[-30.6333,150.95],"2347":[-30.5167,150.7167],"2348":[-30.3333,151.1333],"2350":[-30.5111,151.668],"2351":[-30.6,151.4167],"2352":[-30.4,151.5167],"2353":[-31.3,151.7],"2354":[-30.75,151.7333],"2355":[-30.9667,151.55],"2356":[-30.1667,151.6833],"2357":[-29.9167,151.5833],"2358":[-30.2667,151.2833],"2359":[-30.3333,151.4],"2360":[-29.7333,151.1167],"2361":[-29.7167,151.2],"2365":[-30.0,152.05],"2369":[-29.9833,151.8167],"2370":[-29.6667,152.0333],"2371":[-29.5833,151.6667],"2372":[-29.4167,152.0],"2380":[-30.05,150.1667],"2381":[-30.3167,149.8],"2382":[-30.4333,150.0333],"2390":[-29.9,149.8333],"2395":[-30.2833,149.0333],"2396":[-30.4667,149.2833],"2397":[-30.0,149.2667],"2398":[-29.7,149.7833],"2399":[-29.8833,149.3167],"2400":[-29.7742,150.2567],"2401":[-30.05,150.35],"2402":[-29.5667,150.55],"2403":[-30.2667,150.2667],"2404":[-29.5167,150.3833],"2405":[-29.3333,149.9167],"2406":[-29.0,149.95],"2408":[-28.8833,150.1833],"2409":[-28.7333,149.7],"2410":[-29.4167,150.8167],"2411":[-29.3333,150.5],"2415":[-32.2167,151.9667],"2420":[-32.4,151.9333],"2421":[-32.3333,151.85],"2422":[-32.1,151.9833],"2423":[-32.2,152.3],"2424":[-31.9,152.3167],"2425":[-32.1667,152.15],"2426":[-31.9,152.4833],"2427":[-29.5167,153.0667],"2428":[-32.15,152.4333],"2429":[-31.75,152.5167],"2430":[-31.9,152.55],"2431":[-31.5333,152.7667],"2439":[-31.6833,152.7833],"2440":[-31.429,152.905],"2441":[-31.3167,152.8167],"2442":[-31.15,152.8167],"2443":[-31.3833,152.75],"2444":[-31.4333,152.95],"2445":[-31.5667,152.85],"2446":[-31.2833,152.7667],"2447":[-30.8833,152.6833],"2448":[-30.8,152.9833],"2449":[-30.6667,152.6833],"2450":[-30.3,153.1167],"2452":[-30.3833,153.0667],"2453":[-30.1667,152.8333],"2454":[-30.5833,152.95],"2455":[-30.5333,153.0167],"2456":[-29.9333,153.0667],"2460":[-29.742,152.923],"2461":[-29.5333,153.0333],"2462":[-29.3833,153.1333],"2463":[-29.25,153.3],"2464":[-29.15,153.35],"2465":[-29.35,153.2167],"2466":[-29.1833,153.5],"2469":[-28.8333,152.5],"2470":[-28.8333,152.8333],"2471":[-28.5,152.8833],"2472":[-28.5833,153.2333],"2473":[-28.1667,153.5333],"2474":[-28.3667,153.0167],"2475":[-28.3833,152.9],"2476":[-28.45,152.7833],"2477":[-28.8,153.4333],"2478":[-28.8833,153.55],"2479":[-28.7667,153.55],"2480":[-28.8195,153.5559],"2481":[-28.6667,153.5833],"2482":[-28.6167,153.35],"2483":[-28.5667,153.5167],"2484":[-28.3333,153.4333],"2485":[-28.2167,153.5],"2486":[-28.1667,153.5167],"2487":[-28.25,153.55],"2488":[-28.3167,153.5667],"2489":[-28.4167,153.5833],"2490":[-28.4833,153.5333],"2500":[-34.4278,150.893],"2502":[-34.4667,150.8667],"2505":[-34.5,150.8167],"2506":[-34.5167,150.8],"2508":[-34.2167,150.9833],"2515":[-34.35,150.9167],"2516":[-34.3333,150.9167],"2517":[-34.25,150.8667],"2518":[-34.5167,150.8667],"2519":[-34.4333,150.9],"2525":[-34.5833,150.8333],"2526":[-34.6,150.8],"2527":[-34.6333,150.8333],"2528":[-34.6167,150.8667],"2529":[-34.5667,150.8833],"2530":[-34.4548,150.8682],"2533":[-34.7333,150.5167],"2534":[-34.75,150.5833],"2535":[-34.8833,150.5667],"2536":[-35.2,150.5333],"2537":[-35.0,150.1667],"2538":[-35.2,150.4167],"2539":[-35.1333,150.45],"2540":[-35.0,150.5833],"2541":[-34.9333,150.6],"2545":[-36.3833,150.0833],"2546":[-36.5,149.9167],"2548":[-36.7167,149.8333],"2549":[-36.8167,149.9],"2550":[-36.7333,149.7333],"2551":[-37.1167,149.8333],"2555":[-33.8167,150.75],"2556":[-33.9333,150.75],"2557":[-33.9667,150.7],"2558":[-33.9833,150.7667],"2559":[-34.0167,150.7833],"2560":[-34.0444,150.8011],"2563":[-34.0833,150.7833],"2564":[-33.9833,150.9],"2565":[-34.0167,150.8833],"2566":[-34.05,150.8833],"2567":[-34.0167,150.85],"2568":[-34.1167,150.75],"2569":[-34.1667,150.75],"2570":[-34.1333,150.7167],"2571":[-34.2167,150.6333],"2572":[-34.3,150.5333],"2573":[-34.3333,150.45],"2574":[-34.4333,150.3833],"2575":[-34.3833,150.3],"2576":[-34.6167,150.3],"2577":[-34.8667,150.2167],"2578":[-34.7333,150.05],"2579":[-34.5333,149.8667],"2580":[-34.7617,149.7222],"2581":[-34.5667,149.4667],"2582":[-34.9167,149.1833],"2583":[-34.6667,149.1333],"2584":[-34.4333,148.8],"2585":[-34.1333,148.65],"2586":[-34.2167,148.5167],"2587":[-34.35,148.2667],"2588":[-34.5333,148.0667],"2590":[-34.3167,147.6],"2594":[-34.2833,148.1667],"2600":[-35.3082,149.1244],"2601":[-35.2667,149.1333],"2602":[-35.25,149.15],"2603":[-35.3,149.1333],"2604":[-35.35,149.1167],"2605":[-35.3833,149.0833],"2606":[-35.3167,149.0333],"2607":[-35.3667,149.0833],"2608":[-35.5167,149.0],"2609":[-35.35,149.2],"2610":[-35.4333,149.1333],"2611":[-35.4,148.9],"2612":[-35.2833,149.15],"2614":[-35.25,149.0667],"2615":[-35.2167,149.0333],"2616":[-35.1833,149.0],"2617":[-35.2,149.1],"2618":[-35.1,149.0],"2619":[-35.5,149.3333],"2620":[-35.3499,149.1752],"2621":[-35.5833,149.3],"2622":[-35.75,149.7333],"2623":[-35.85,149.35],"2624":[-36.45,148.8333],"2625":[-36.3667,148.6833],"2626":[-36.5,148.8167],"2627":[-36.55,148.4],"2628":[-36.6333,148.1167],"2629":[-36.3333,148.3333],"2630":[-36.2333,148.4167],"2631":[-36.05,148.4],"2632":[-37.0667,147.9833],"2633":[-36.8167,148.6],"2640":[-36.074,146.9135],"2641":[-36.1167,146.95],"2642":[-35.95,146.5167],"2643":[-36.0167,147.0667],"2644":[-35.8833,147.0167],"2645":[-35.6667,145.9167],"2646":[-35.7333,145.8],"2647":[-36.0167,145.9833],"2648":[-34.05,141.9167],"2649":[-35.7833,147.3833],"2650":[-35.1082,147.3598],"2651":[-35.2167,147.3833],"2652":[-35.2167,147.5667],"2653":[-35.3333,147.45],"2655":[-35.3167,147.8667],"2656":[-35.6333,147.5],"2658":[-35.5,147.0333],"2659":[-35.8167,147.4333],"2660":[-35.4667,147.2],"2661":[-35.1333,147.0333],"2663":[-34.6667,147.4],"2665":[-34.3333,147.0333],"2666":[-34.1167,147.55],"2668":[-33.7167,147.1167],"2669":[-33.5833,146.5833],"2670":[-33.75,146.9167],"2671":[-33.9167,146.5],"2672":[-33.5833,146.0333],"2675":[-33.15,145.55],"2678":[-34.2333,146.1833],"2680":[-34.2593,146.0569],"2681":[-34.15,146.2167],"2700":[-34.5667,146.4],"2701":[-34.6667,146.7],"2702":[-34.9167,146.5167],"2703":[-35.1167,146.5333],"2704":[-35.1667,146.2667],"2705":[-35.1667,145.8833],"2706":[-35.3,146.0833],"2707":[-35.45,145.8833],"2708":[-35.5833,145.5167],"2710":[-35.5,144.75],"2711":[-33.8333,144.0],"2712":[-34.1833,144.7833],"2713":[-35.0833,145.45],"2714":[-35.25,145.2833],"2715":[-34.1667,141.9333],"2716":[-34.3333,143.3167],"2717":[-32.3333,143.95],"2720":[-35.3833,148.6667],"2721":[-35.2667,148.3],"2722":[-34.8667,148.7333],"2725":[-34.5667,148.7833],"2726":[-34.25,148.7167],"2727":[-34.1667,149.0333],"2729":[-35.2,148.1167],"2730":[-35.8833,148.0167],"2731":[-35.1,143.8],"2732":[-35.8333,144.8167],"2733":[-35.9167,145.0833],"2734":[-35.3833,144.1167],"2735":[-35.0667,143.4833],"2736":[-34.8167,143.25],"2737":[-34.1667,141.9333],"2738":[-34.0333,142.0167],"2739":[-33.9667,141.5167],"2745":[-33.7667,150.6833],"2747":[-33.7,150.7167],"2748":[-33.6167,150.6],"2749":[-33.75,150.6667],"2750":[-33.7522,150.6942],"2751":[-33.7333,150.7],"2752":[-33.6333,150.65],"2753":[-33.55,150.7167],"2754":[-33.5,150.8],"2756":[-33.4167,150.8667],"2757":[-33.3333,150.9167],"2758":[-33.55,150.5833],"2759":[-33.7167,150.8167],"2760":[-33.7333,150.8167],"2761":[-33.7167,150.8667],"2762":[-33.6833,150.8833],"2763":[-33.6833,150.9],"2765":[-33.65,150.9167],"2766":[-33.7667,150.8833],"2767":[-33.7333,150.9],"2768":[-33.75,150.9167],"2769":[-33.7,150.9167],"2770":[-33.7333,150.9333],"2773":[-33.6667,150.6167],"2774":[-33.6167,150.65],"2775":[-33.35,150.9667],"2776":[-33.5167,150.4833],"2777":[-33.55,150.5167],"2778":[-33.5833,150.45],"2779":[-33.55,150.4167],"2780":[-33.7167,150.3167],"2781":[-33.7,150.3],"2782":[-33.55,150.3167],"2783":[-33.6667,150.2833],"2784":[-33.65,150.3],"2785":[-33.6167,150.1667],"2786":[-33.5167,150.2167],"2787":[-33.8,149.9833],"2788":[-33.65,149.8833],"2790":[-33.4167,149.55],"2791":[-33.1333,149.05],"2792":[-33.35,149.3167],"2793":[-33.6333,149.15],"2794":[-33.8833,148.8833],"2795":[-33.4167,149.5167],"2797":[-33.4833,149.1167],"2798":[-33.3167,149.6333],"2799":[-33.3167,148.9167],"2800":[-33.3167,148.9167],"2803":[-33.5,147.8833],"2804":[-33.3,148.45],"2805":[-33.0833,147.8833],"2806":[-33.0,147.7],"2807":[-34.0,148.2833],"2808":[-33.8667,148.5],"2809":[-33.6333,148.3667],"2810":[-33.6833,147.8167],"2820":[-32.5333,148.6167],"2821":[-32.3667,148.9667],"2822":[-32.15,148.8667],"2823":[-32.0167,148.3],"2824":[-31.5167,148.2833],"2825":[-31.6167,147.3333],"2826":[-31.5333,148.5167],"2827":[-31.7833,148.6667],"2828":[-31.5,148.9667],"2829":[-31.4167,149.1667],"2830":[-31.9514,147.9847],"2831":[-31.9167,148.7],"2832":[-30.8,148.0833],"2833":[-30.4833,148.1667],"2834":[-30.1333,148.1333],"2835":[-30.4,147.15],"2836":[-30.1167,146.2],"2838":[-30.2833,147.55],"2839":[-31.1667,147.2167],"2840":[-30.5667,146.4833],"2841":[-31.5667,146.9333],"2842":[-31.8667,147.5833],"2843":[-31.8667,147.0167],"2844":[-32.2333,147.5],"2845":[-32.5667,147.6833],"2846":[-32.8833,147.5167],"2847":[-32.7667,147.2],"2848":[-32.6667,147.0],"2849":[-32.3167,149.6167],"2850":[-31.9,149.8333],"2852":[-32.1667,149.8],"2864":[-33.3333,148.8],"2865":[-33.2833,149.0333],"2866":[-33.2,148.8],"2867":[-33.2333,149.4667],"2868":[-33.0667,148.6833],"2869":[-33.0333,149.0167],"2870":[-32.8,148.7167],"2871":[-32.7167,148.2167],"2873":[-32.4833,147.05],"2874":[-32.3167,146.7],"2875":[-32.85,146.3833],"2876":[-32.8833,146.15],"2877":[-32.3333,145.3833],"2878":[-32.7667,145.5],"2879":[-31.6667,145.5],"2880":[-31.4987,145.7137]};
+
+// ── Point-in-polygon (ray casting) ───────────────────────────────────────────
+function pointInPolygon(lat, lng, coords) {
+  let inside = false;
+  for (let i = 0, j = coords.length - 1; i < coords.length; j = i++) {
+    const xi = coords[i][0], yi = coords[i][1];
+    const xj = coords[j][0], yj = coords[j][1];
+    if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function findBioregionForPoint(lat, lng) {
+  for (const feature of BIOREGIONS.features) {
+    const geom = feature.geometry;
+    const rings = geom.type === 'Polygon' ? [geom.coordinates[0]] : geom.coordinates.map(p => p[0]);
+    for (const ring of rings) {
+      // coords are [lng, lat] in GeoJSON — swap for our function
+      const swapped = ring.map(c => [c[0], c[1]]); // [lng, lat]
+      if (pointInPolygon(lng, lat, swapped)) return feature;
+    }
+  }
+  return null;
+}
+
+// ── Map setup ────────────────────────────────────────────────────────────────
+let map, geojsonLayer, activeLayer = null, userMarker = null;
+
+function initMap() {
+  map = L.map('map', { center: [-32.5, 146.5], zoom: 6, zoomControl: true });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+    maxZoom: 18
+  }).addTo(map);
+
+  geojsonLayer = L.geoJSON(BIOREGIONS, {
+    style: f => ({
+      fillColor: f.properties.color,
+      fillOpacity: 0.42,
+      color: '#ffffff',
+      weight: 1.5,
+      opacity: 0.9
+    }),
+    onEachFeature: (feature, layer) => {
+      // Bind tooltip once, not on every hover
+      layer.bindTooltip(feature.properties.REG_NAME, {
+        className: 'leaflet-tooltip',
+        sticky: true,
+        direction: 'top'
+      });
+
+      layer.on({
+        mouseover: e => {
+          if (layer !== activeLayer) e.target.setStyle({ fillOpacity: 0.62, weight: 2.5 });
+        },
+        mouseout: e => {
+          if (layer !== activeLayer) geojsonLayer.resetStyle(e.target);
+        },
+        click: () => selectRegion(feature, layer)
+      });
+    }
+  }).addTo(map);
+}
+
+function selectRegion(feature, layer) {
+  if (activeLayer && activeLayer !== layer) geojsonLayer.resetStyle(activeLayer);
+  activeLayer = layer;
+  layer.setStyle({ fillOpacity: 0.72, weight: 3, color: '#fff' });
+
+  const p = feature.properties;
+  document.getElementById('sidebarHeader').innerHTML = `
+    <h2>${p.REG_NAME}</h2>
+    <div class="meta">IBRA7 Bioregion &middot; ${p.REG_CODE}</div>
+    <span class="region-badge" style="background:${p.color}">${p.REG_CODE}</span>
+    <p class="region-desc">${p.description}</p>`;
+
+  showLoading();
+  fetchALAPlants(p.REG_NAME, p.color);
+}
+
+function showLoading() {
+  document.getElementById('sidebarContent').innerHTML =
+    '<div class="loading"><div class="spinner"></div><p style="font-size:12px">Loading species from Atlas of Living Australia...</p></div>';
+}
+
+// ── ALA API ──────────────────────────────────────────────────────────────────
+async function fetchALAPlants(regionName, color) {
+  // Use the biocache occurrences API with correct field names
+  // ibra_merged is the correct facet field for IBRA regions in ALA biocache
+  const enc = encodeURIComponent(regionName);
+  const url = `https://biocache.ala.org.au/ws/occurrences/search` +
+    `?q=ibra_merged:%22${enc}%22` +
+    `&fq=stateProvince:%22New+South+Wales%22` +
+    `&fq=kingdom:Plantae` +
+    `&fq=taxonRank:species` +
+    `&fq=establishment_means:native` +
+    `&pageSize=0` +
+    `&facets=speciesID` +
+    `&flimit=30` +
+    `&fsort=count` +
+    `&facet=true`;
+
+  try {
+    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    renderPlants(data, regionName, color);
+  } catch (err) {
+    // Fallback: try species search by region name directly
+    tryFallbackSearch(regionName, color, err.message);
+  }
+}
+
+async function tryFallbackSearch(regionName, color, originalErr) {
+  // Fallback to a simpler query without the ibra_merged filter
+  const enc = encodeURIComponent(regionName);
+  const url = `https://biocache.ala.org.au/ws/occurrences/search` +
+    `?q=text:%22${enc}%22` +
+    `&fq=stateProvince:%22New+South+Wales%22` +
+    `&fq=kingdom:Plantae` +
+    `&fq=taxonRank:species` +
+    `&pageSize=30` +
+    `&facets=species` +
+    `&flimit=25` +
+    `&fsort=count` +
+    `&facet=true`;
+
+  try {
+    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    renderPlants(data, regionName, color);
+  } catch (err2) {
+    showError(regionName, originalErr);
+  }
+}
+
+function showError(regionName, errMsg) {
+  const enc = encodeURIComponent(regionName);
+  document.getElementById('sidebarContent').innerHTML = `
+    <div class="error-msg">
+      <strong>Could not reach Atlas of Living Australia.</strong><br>
+      This is usually a CORS or network issue when running from a local file.
+      Hosting this file on a web server (or GitHub Pages) will fix it.<br><br>
+      <a href="https://biocache.ala.org.au/occurrences/search?q=ibra_merged:%22${enc}%22&fq=kingdom:Plantae&fq=establishment_means:native" target="_blank">
+        View ${regionName} plants directly on ALA &#8599;
+      </a>
+    </div>`;
+}
+
+function renderPlants(data, regionName, color) {
+  const content = document.getElementById('sidebarContent');
+  const total = data.totalRecords || 0;
+  document.getElementById('recordCount').textContent = total.toLocaleString() + ' records';
+
+  // Parse facet results — ALA returns facetResults array
+  const facetResults = data.facetResults || [];
+  const speciesFacet = facetResults.find(f =>
+    f.fieldName === 'speciesID' || f.fieldName === 'species' || f.fieldName === 'scientificName'
+  );
+
+  let species = [];
+
+  if (speciesFacet && speciesFacet.fieldResult && speciesFacet.fieldResult.length > 0) {
+    species = speciesFacet.fieldResult.slice(0, 25).map(s => ({
+      name: (s.label || s.i18nCode || '').replace(/\s*\[.*?\]/g, '').trim(),
+      count: s.count || 0
+    })).filter(s => s.name && s.name.length > 2);
+  }
+
+  // Fall back to occurrences if facets came back empty
+  if (species.length === 0 && data.occurrences && data.occurrences.length > 0) {
+    const seen = {};
+    data.occurrences.forEach(o => {
+      const name = o.scientificName || o.species || o.taxonConceptID;
+      if (!name) return;
+      if (!seen[name]) seen[name] = { name, common: o.vernacularName || o.commonName || '', count: 0 };
+      seen[name].count++;
+    });
+    species = Object.values(seen).sort((a, b) => b.count - a.count).slice(0, 25);
+  }
+
+  if (species.length === 0) {
+    content.innerHTML = `
+      <div class="empty-state">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2a7a50" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+        <h3>No results returned</h3>
+        <p>ALA returned no species for this region. The bioregion filter may not match ALA's data. Try the link below.</p>
+      </div>
+      <a class="ala-link" href="https://biocache.ala.org.au/occurrences/search?q=ibra_merged:%22${encodeURIComponent(regionName)}%22&fq=kingdom:Plantae" target="_blank">
+        Search ALA directly for ${regionName} &#8599;
+      </a>`;
+    return;
+  }
+
+  const maxCount = Math.max(...species.map(s => s.count), 1);
+
+  let html = `<div class="section-label">Native plant species <span>${species.length} shown &middot; ${total.toLocaleString()} records</span></div>`;
+
+  species.forEach(sp => {
+    const parts = sp.name.split(' ');
+    const displayName = sp.common
+      ? `<div class="plant-name">${sp.common}</div><div class="plant-sci">${sp.name}</div>`
+      : `<div class="plant-name">${parts[0]} <em>${parts.slice(1).join(' ')}</em></div>`;
+
+    const pct = Math.round((sp.count / maxCount) * 100);
+    const isCommon = sp.count > maxCount * 0.4;
+    const tags = `<span class="tag tag-native">Native</span>${isCommon ? '<span class="tag tag-common">Common</span>' : ''}`;
+
+    const alaUrl = `https://bie.ala.org.au/species/${encodeURIComponent(sp.name)}`;
+
+    html += `
+      <div class="plant-item" onclick="window.open('${alaUrl}','_blank')" title="View ${sp.name} on ALA">
+        <div class="plant-dot" style="background:${color}"></div>
+        <div class="plant-info">
+          ${displayName}
+          <div class="plant-tags">${tags}</div>
+          <div class="occurrence-bar"><div class="occurrence-fill" style="width:${pct}%;background:${color}"></div></div>
+        </div>
+        <div class="plant-count">${sp.count.toLocaleString()}<br>records</div>
+      </div>`;
+  });
+
+  const alaSearch = `https://biocache.ala.org.au/occurrences/search?q=ibra_merged:%22${encodeURIComponent(regionName)}%22&fq=kingdom:Plantae&fq=establishment_means:native`;
+  html += `<a class="ala-link" href="${alaSearch}" target="_blank">View all ${total.toLocaleString()} records on Atlas of Living Australia &#8599;</a>`;
+
+  content.innerHTML = html;
+}
+
+// ── Location & postcode ──────────────────────────────────────────────────────
+function locateUser() {
+  if (!navigator.geolocation) { alert('Geolocation is not supported by your browser.'); return; }
+  navigator.geolocation.getCurrentPosition(
+    pos => zoomToPoint(pos.coords.latitude, pos.coords.longitude, 'Your location'),
+    () => alert('Could not get your location. Try entering a postcode instead.')
+  );
+}
+
+function searchPostcode() {
+  const val = document.getElementById('postcodeInput').value.trim();
+  if (!val || val.length < 4) { alert('Please enter a valid 4-digit NSW postcode.'); return; }
+  const coords = POSTCODES[val];
+  if (!coords) { alert(`Postcode ${val} not found in our database. Try a nearby postcode or click directly on the map.`); return; }
+  zoomToPoint(coords[0], coords[1], `Postcode ${val}`);
+}
+
+function zoomToPoint(lat, lng, label) {
+  if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
+  userMarker = L.circleMarker([lat, lng], {
+    radius: 9, fillColor: '#e8503a', color: 'white', weight: 2.5, fillOpacity: 1
+  }).addTo(map).bindPopup(`<strong>${label}</strong>`).openPopup();
+
+  map.setView([lat, lng], 9);
+
+  // Proper point-in-polygon check
+  const feature = findBioregionForPoint(lat, lng);
+  if (feature) {
+    // Find the matching Leaflet layer
+    geojsonLayer.eachLayer(layer => {
+      if (layer.feature === feature) selectRegion(feature, layer);
+    });
+  } else {
+    document.getElementById('sidebarHeader').innerHTML =
+      `<h2>Location found</h2><div class="meta">${label} — outside mapped NSW bioregions</div>`;
+    document.getElementById('sidebarContent').innerHTML =
+      `<div class="empty-state"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2a7a50" stroke-width="1.5"><path d="M12 2C8 2 4 6 4 10c0 6 8 12 8 12s8-6 8-12c0-4-4-8-8-8z"/><circle cx="12" cy="10" r="3"/></svg><h3>Outside mapped regions</h3><p>This location falls outside our simplified bioregion boundaries. Try clicking a coloured region on the map.</p></div>`;
+  }
+}
+
+initMap();
+</script>
+</body>
+</html>
