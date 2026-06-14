@@ -208,9 +208,10 @@ async function fetchALAPlants(regionName, color) {
     `&fq=kingdom:Plantae` +
     `&fq=taxonRank:species` +
     `&fq=establishment_means:native` +
+    `&fq=vernacularName:*` +
     `&pageSize=0` +
-    `&facets=speciesID` +
-    `&flimit=30` +
+    `&facets=vernacularName` +
+    `&flimit=8` +
     `&fsort=count` +
     `&facet=true`;
 
@@ -220,31 +221,7 @@ async function fetchALAPlants(regionName, color) {
     const data = await res.json();
     renderPlants(data, regionName, color);
   } catch (err) {
-    // Fallback: try species search by region name directly
-    tryFallbackSearch(regionName, color, err.message);
-  }
-}
-
-async function tryFallbackSearch(regionName, color, originalErr) {
-  const alaName = ALA_NAME_MAP[regionName] || regionName;
-  const enc = encodeURIComponent(alaName);
-  const url = `https://biocache.ala.org.au/ws/occurrences/search` +
-    `?q=cl1048:%22${enc}%22` +
-    `&fq=kingdom:Plantae` +
-    `&fq=taxonRank:species` +
-    `&pageSize=30` +
-    `&facets=species` +
-    `&flimit=25` +
-    `&fsort=count` +
-    `&facet=true`;
-
-  try {
-    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    renderPlants(data, regionName, color);
-  } catch (err2) {
-    showError(regionName, originalErr);
+    showError(regionName, err.message);
   }
 }
 
@@ -266,39 +243,22 @@ function renderPlants(data, regionName, color) {
   const total = data.totalRecords || 0;
   document.getElementById('recordCount').textContent = total.toLocaleString() + ' records';
 
-  // Parse facet results — ALA returns facetResults array
   const facetResults = data.facetResults || [];
-  const speciesFacet = facetResults.find(f =>
-    f.fieldName === 'speciesID' || f.fieldName === 'species' || f.fieldName === 'scientificName'
-  );
+  const nameFacet = facetResults.find(f => f.fieldName === 'vernacularName');
 
-  let species = [];
-
-  if (speciesFacet && speciesFacet.fieldResult && speciesFacet.fieldResult.length > 0) {
-    species = speciesFacet.fieldResult.slice(0, 25).map(s => ({
-      name: (s.label || s.i18nCode || '').replace(/\s*\[.*?\]/g, '').trim(),
-      count: s.count || 0
-    })).filter(s => s.name && s.name.length > 2);
+  let plants = [];
+  if (nameFacet && nameFacet.fieldResult) {
+    plants = nameFacet.fieldResult
+      .map(s => ({ name: (s.label || '').trim(), count: s.count || 0 }))
+      .filter(s => s.name.length > 2);
   }
 
-  // Fall back to occurrences if facets came back empty
-  if (species.length === 0 && data.occurrences && data.occurrences.length > 0) {
-    const seen = {};
-    data.occurrences.forEach(o => {
-      const name = o.scientificName || o.species || o.taxonConceptID;
-      if (!name) return;
-      if (!seen[name]) seen[name] = { name, common: o.vernacularName || o.commonName || '', count: 0 };
-      seen[name].count++;
-    });
-    species = Object.values(seen).sort((a, b) => b.count - a.count).slice(0, 25);
-  }
-
-  if (species.length === 0) {
+  if (plants.length === 0) {
     content.innerHTML = `
       <div class="empty-state">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2a7a50" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
         <h3>No results returned</h3>
-        <p>ALA returned no species for this region. The bioregion filter may not match ALA's data. Try the link below.</p>
+        <p>ALA returned no named species for this region. Try the link below.</p>
       </div>
       <a class="ala-link" href="https://biocache.ala.org.au/occurrences/search?q=cl1048:%22${encodeURIComponent(regionName)}%22&fq=kingdom:Plantae" target="_blank">
         Search ALA directly for ${regionName} &#8599;
@@ -306,28 +266,17 @@ function renderPlants(data, regionName, color) {
     return;
   }
 
-  const maxCount = Math.max(...species.map(s => s.count), 1);
+  const maxCount = Math.max(...plants.map(s => s.count), 1);
+  let html = `<div class="section-label">Common native plants <span>${total.toLocaleString()} total records</span></div>`;
 
-  let html = `<div class="section-label">Native plant species <span>${species.length} shown &middot; ${total.toLocaleString()} records</span></div>`;
-
-  species.forEach(sp => {
-    const parts = sp.name.split(' ');
-    const displayName = sp.common
-      ? `<div class="plant-name">${sp.common}</div><div class="plant-sci">${sp.name}</div>`
-      : `<div class="plant-name">${parts[0]} <em>${parts.slice(1).join(' ')}</em></div>`;
-
+  plants.forEach(sp => {
     const pct = Math.round((sp.count / maxCount) * 100);
-    const isCommon = sp.count > maxCount * 0.4;
-    const tags = `<span class="tag tag-native">Native</span>${isCommon ? '<span class="tag tag-common">Common</span>' : ''}`;
-
-    const alaUrl = `https://bie.ala.org.au/species/${encodeURIComponent(sp.name)}`;
-
+    const alaUrl = `https://bie.ala.org.au/search?q=${encodeURIComponent(sp.name)}`;
     html += `
-      <div class="plant-item" onclick="window.open('${alaUrl}','_blank')" title="View ${sp.name} on ALA">
+      <div class="plant-item" onclick="window.open('${alaUrl}','_blank')" title="Search ${sp.name} on ALA">
         <div class="plant-dot" style="background:${color}"></div>
         <div class="plant-info">
-          ${displayName}
-          <div class="plant-tags">${tags}</div>
+          <div class="plant-name">${sp.name}</div>
           <div class="occurrence-bar"><div class="occurrence-fill" style="width:${pct}%;background:${color}"></div></div>
         </div>
         <div class="plant-count">${sp.count.toLocaleString()}<br>records</div>
@@ -335,7 +284,7 @@ function renderPlants(data, regionName, color) {
   });
 
   const alaSearch = `https://biocache.ala.org.au/occurrences/search?q=cl1048:%22${encodeURIComponent(regionName)}%22&fq=kingdom:Plantae&fq=establishment_means:native`;
-  html += `<a class="ala-link" href="${alaSearch}" target="_blank">View all ${total.toLocaleString()} records on Atlas of Living Australia &#8599;</a>`;
+  html += `<a class="ala-link" href="${alaSearch}" target="_blank">View all records on Atlas of Living Australia &#8599;</a>`;
 
   content.innerHTML = html;
 }
